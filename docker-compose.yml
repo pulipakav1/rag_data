@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+
+  # Ingestion + Embedding pipeline
+  ingest:
+    build:
+      context: .
+      dockerfile: Dockerfile.pipeline
+    environment:
+      PINECONE_API_KEY:  ${PINECONE_API_KEY}
+      PINECONE_INDEX_NAME: ${PINECONE_INDEX_NAME:-olist-reviews}
+      HF_TOKEN:          ${HF_TOKEN}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      DATA_PATH:         /app/data
+    volumes:
+      - ./data:/app/data
+    command: python -m ingestion.ingest_and_embed
+
+  # backend
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.pipeline
+    environment:
+      PINECONE_API_KEY:  ${PINECONE_API_KEY}
+      PINECONE_INDEX_NAME: ${PINECONE_INDEX_NAME:-olist-reviews}
+      HF_TOKEN:          ${HF_TOKEN}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      DATA_PATH:         /app/data
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "8000:8000"
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    restart: unless-stopped
+
+  # dashboard 
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile.pipeline
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "8502:8501"
+    command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0
+    depends_on:
+      - api
+    restart: unless-stopped
